@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>鸟笼市场监控 · Top300</title>
+<title>鸟具市场监控 · Top300</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f26d21'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white'%3E%E9%B8%9F%3C/text%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#f5f6f8; --surface:#fff;
@@ -441,7 +442,15 @@ function renderTop(){
     CATLIST.map(c => '<option value="' + c.id + '"' + (S.cat===c.id?' selected':'') + '>' +
       esc(c.name) + '（' + c.count + ' 条）</option>').join('');
   cs.onchange = () => {
-    useCat(cs.value).then(() => { S.sel.clear(); multiExp.clear(); S.q=''; S.selfOnly=false; S.tagFilter=null; render(); });
+    const name = cs.options[cs.selectedIndex].textContent;
+    const tb = document.getElementById('tbody');
+    tb.innerHTML = '<div class="empty" style="padding:60px 0">正在加载 ' + esc(name) + ' 数据…</div>';
+    document.getElementById('kpis').style.opacity = '.35';
+    useCat(cs.value).then(() => {
+      S.sel.clear(); multiExp.clear(); S.q=''; S.selfOnly=false; S.tagFilter=null;
+      document.getElementById('kpis').style.opacity = '';
+      render();
+    });
   };
 
 
