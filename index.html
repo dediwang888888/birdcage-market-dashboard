@@ -379,6 +379,21 @@ async function loadCat(id){
   CATS[id] = await r.json();
   return CATS[id];
 }
+async function ensureHist(){
+  if (CAT.days && CAT.days.length) return;
+  const id = S.cat;
+  const r = await fetch('data/his-' + id + '.json');
+  if (!r.ok) throw new Error('历史数据加载失败 ' + r.status);
+  const h = await r.json();
+  if (S.cat !== id) return;
+  CAT.days = h.days || []; CAT.hist = h.hist || { week: [], month: [] };
+  Object.assign(ITEMS, h.items || {});
+  DAILY = CAT.days; HIST = CAT.hist;
+  dayMap = {}; DAILY.forEach(d => { const m = {}; d.rows.forEach(x => m[x.id] = x); dayMap[d.d] = m; });
+  dayList = DAILY.map(d => d.d);
+  const want = S.cat;
+  setTimeout(() => { if (S.cat === want) ensureHist().catch(() => {}); }, 1200);
+}
 async function useCat(id){
   S.cat = id;
   if (id === '__all'){ CAT = null; return; }
@@ -778,7 +793,8 @@ function showRankDetail(dir){
 }
 
 /* 市场趋势（仅日维度有历史） */
-function showMarketChart(kind){
+async function showMarketChart(kind){
+  try { await ensureHist(); } catch (e) { toast(e.message); return; }
   const labels = dayList.slice();
   const uv = labels.map(d=>dayMap[d]?Object.values(dayMap[d]).reduce((a,r)=>a+r.uvn,0):null);
   const p  = labels.map(d=>dayMap[d]?Object.values(dayMap[d]).reduce((a,r)=>a+r.pn,0):null);
@@ -821,7 +837,13 @@ function pdimData(dim){
   return { labels: h.map(x => x.label), at: i => maps[i] || {}, setRows: (SETS[dim] ? SETS[dim].rows : []) };
 }
 
-function showProduct(id){ prodId = id; prodDim = S.dim || 'day'; renderProduct(); }
+async function showProduct(id){
+  const m = document.getElementById('mask');
+  m.classList.add('on'); document.getElementById('mTitle').textContent = '加载中…';
+  document.getElementById('mBody').innerHTML = '<div style="padding:60px 0;text-align:center;color:#98a2b3">正在加载历史数据…</div>';
+  try { await ensureHist(); } catch (e) { document.getElementById('mBody').innerHTML = '<div style="padding:40px;color:#e5484d">' + esc(e.message) + '</div>'; return; }
+  prodId = id; prodDim = S.dim || 'day'; renderProduct();
+}
 
 function renderProduct(){
   const id = prodId, dim = prodDim, it = ITEMS[id];
