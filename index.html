@@ -1064,16 +1064,26 @@ function render(){
 function renderAll(){
   const el = document.getElementById('allView');
   const cards = CATLIST.map(c => {
-    const cat = CATS[c.id]; if (!cat) return '';
-    const rows = cat.sets.day.rows || [];
-    const prev = {}; (cat.sets.dayPrev.rows||[]).forEach(r => prev[r.id] = r);
-    const uv = rows.reduce((a,x)=>a+x.uvn,0), p = rows.reduce((a,x)=>a+x.pn,0);
-    const pUv = Object.values(prev).reduce((a,x)=>a+x.uvn,0);
-    const self = rows.filter(x=>x.self);
-    const best = self.length ? Math.min(...self.map(x=>x.r)) : null;
-    const top10 = rows.slice().sort((a,b)=>a.r-b.r).slice(0,10).reduce((a,x)=>a+x.pn,0);
-    const cr10 = p ? top10/p*100 : 0;
-    const dUv = pUv ? (uv - pUv) / pUv * 100 : null;
+    let st = c.stats;
+    if (!st){
+      const cat = CATS[c.id];
+      if (!cat) return '';
+      const rows = cat.sets.day.rows || [];
+      const prevRows = (cat.sets.dayPrev.rows || []);
+      const pUv0 = prevRows.reduce((a,x)=>a+x.uvn,0);
+      const uv0 = rows.reduce((a,x)=>a+x.uvn,0), p0 = rows.reduce((a,x)=>a+x.pn,0);
+      const sf0 = rows.filter(x=>x.self);
+      const t10 = rows.slice().sort((a,b)=>a.r-b.r).slice(0,10).reduce((a,x)=>a+x.pn,0);
+      st = { n: rows.length, uv: uv0, p: p0, self: sf0.length,
+        best: sf0.length ? Math.min(...sf0.map(x=>x.r)) : null,
+        cr10: p0 ? t10/p0*100 : 0, dUv: pUv0 ? (uv0-pUv0)/pUv0*100 : null };
+    }
+    const rows = { length: st.n };
+    const uv = st.uv, p = st.p;
+    const self = { length: st.self };
+    const best = st.best;
+    const cr10 = st.cr10;
+    const dUv = st.dUv;
     const dHtml = dUv == null ? '<span style="color:#98a2b3">—</span>'
       : '<span class="'+(dUv>=0?'du':'dd')+'">'+(dUv>=0?'▲':'▼')+Math.abs(dUv).toFixed(1)+'%</span>';
     return '<div class="catcard" data-go="'+c.id+'">'+
@@ -1086,8 +1096,13 @@ function renderAll(){
       '<div class="cf"><span>CR10 '+cr10.toFixed(1)+'%　·　本店 '+(self.length?('#'+best):'未上榜')+'</span>'+
         '<span>较上期 '+dHtml+'</span></div></div>';
   }).join('');
-  const tUv = CATLIST.reduce((a,c)=>a+((CATS[c.id]||{}).sets?(CATS[c.id].sets.day.rows||[]).reduce((x,r)=>x+r.uvn,0):0),0);
-  const tP = CATLIST.reduce((a,c)=>a+((CATS[c.id]||{}).sets?(CATS[c.id].sets.day.rows||[]).reduce((x,r)=>x+r.pn,0):0),0);
+  const stat = (c) => c.stats || (function(){
+    const cat = CATS[c.id]; if (!cat) return { uv: 0, p: 0 };
+    const rows = cat.sets.day.rows || [];
+    return { uv: rows.reduce((a,x)=>a+x.uvn,0), p: rows.reduce((a,x)=>a+x.pn,0) };
+  })();
+  const tUv = CATLIST.reduce((a,c)=>a+stat(c).uv,0);
+  const tP = CATLIST.reduce((a,c)=>a+stat(c).p,0);
   el.innerHTML = '<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">'+
       '<div class="kpi a"><div class="kicon">'+ICO.list+'</div><div class="klab">监控类目</div><div class="kval">'+CATLIST.length+'<small>个</small></div><div class="kfoot">鸟具全链路</div></div>'+
       '<div class="kpi b"><div class="kicon">'+ICO.eye+'</div><div class="klab">合计访客</div><div class="kval">'+fmt(tUv)+'</div><div class="kfoot">各类目 TOP300 中值加总</div></div>'+
