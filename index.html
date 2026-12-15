@@ -1212,6 +1212,9 @@ function renderAll(){
     const first = CATLIST.length ? CATLIST[0].id : null;
     if (first) await useCat(first);
     render();
+    // 分片版：首屏后主动加载历史，用于计算「新品 / 近三月趋势」自动标签
+    // （内联版 CAT.days 已有值，ensureHist 会立即返回，无副作用）
+    if (first && S.cat !== '__all') ensureHist().catch(() => {});
     const mask = document.getElementById('bootMask');
     if (mask) mask.style.display = 'none';
   } catch (e) {
