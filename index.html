@@ -191,6 +191,16 @@
   .atag.nw::before{content:'新品'}
   .atag.tu::before{content:'↑ 涨'}
   .atag.td::before{content:'↓ 跌'}
+  /* 查看全部弹窗里的标签：更紧凑，避免撑破表格 */
+  .mtable .atag{font-size:9px;line-height:13px;padding:0 3px;border-radius:4px;margin-left:4px;vertical-align:1px;letter-spacing:0}
+  .mtable .atag.nw{border-width:1px}
+  /* 弹窗标签筛选 chips */
+  .dfilter{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .dfilter button{border:1px solid var(--line);background:#fff;color:var(--ink2);font-size:11.5px;
+    padding:4px 10px;border-radius:7px;cursor:pointer;font-family:inherit;transition:.14s}
+  .dfilter button:hover{border-color:#cbd2dd}
+  .dfilter button.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+  .dfilter button .cnt{opacity:.7;margin-left:3px;font-size:10.5px}
   .ana{font-size:11.5px;color:var(--ink2);cursor:pointer;padding:4px 10px;border-radius:7px;
     border:1px solid var(--line2);background:#fff;transition:.14s;white-space:nowrap;display:inline-block}
   .ana:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -842,29 +852,54 @@ function showRankDetail(dir){
   const c = v => v==null ? '—' : (v>0?'<span class="du">+'+fmt(v)+'</span>':v<0?'<span class="dd">'+fmt(v)+'</span>':'<span style="color:#98a2b3">0</span>');
   const rows = list.map((x,i)=>{
     const chg = isUp ? '<span class="chg u">▲ '+x.chg+'</span>' : '<span class="chg d">▼ '+Math.abs(x.chg)+'</span>';
-    return '<tr class="drow" data-id="'+x.id+'" style="cursor:pointer">'+
+    const au = AUTO[x.id] || {};
+    const tags = [au.nw?'nw':'', au.tr==='u'?'tu':au.tr==='d'?'td':''].filter(Boolean).join(' ');
+    return '<tr class="drow" data-id="'+x.id+'" data-tags="'+tags+'" style="cursor:pointer">'+
       '<td style="color:#98a2b3">'+(i+1)+'</td>'+
       '<td>'+chg+'</td>'+
       '<td style="color:#98a2b3;white-space:nowrap">#'+x.prevRank+' → <b style="color:#101828">#'+x.r+'</b></td>'+
       '<td><div class="mini"><img src="'+esc(x.item.img)+'" onerror="this.style.visibility=\'hidden\'">'+
-        '<div style="min-width:0"><a class="mt" href="'+esc(x.item.link)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(x.item.t)+autoTags(x.id)+'</a>'+
-        '<span style="font-size:11px;color:#98a2b3">'+esc(x.item.s)+'</span></div></div></td>'+
+        '<div style="min-width:0"><a class="mt" href="'+esc(x.item.link)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(x.item.t)+'</a>'+
+        '<span style="font-size:11px;color:#98a2b3">'+esc(x.item.s)+autoTags(x.id)+'</span></div></div></td>'+
       '<td>'+x.uv+'</td>'+
       '<td>'+x.p+'</td>'+
       '<td>'+c(x.duv)+'</td>'+
       '<td>'+c(x.dpa)+'</td></tr>';
   }).join('');
+  const cnt = f => f==='' ? list.length : list.filter(x=>{
+    const a = AUTO[x.id]||{};
+    return f==='nw' ? a.nw : f==='tu' ? a.tr==='u' : f==='td' ? a.tr==='d' : false;
+  }).length;
+  const filt = '<div class="dfilter" id="dFilter">'+
+    [['','全部'],['nw','新品'],['tu','↑ 涨'],['td','↓ 跌']].map(([k,lab])=>
+      '<button data-f="'+k+'" class="'+(k===''?'on':'')+'">'+lab+'<span class="cnt">'+cnt(k)+'</span></button>').join('')+
+    '</div>';
   const body =
-    '<div style="font-size:12px;color:#98a2b3;margin-bottom:12px">当前 <b>'+curSet().label+'</b>　对比 <b>'+prevSet().label+'</b>　·　仅统计两个周期都在榜的商品，共 '+list.length+' 个</div>'+
+    '<div style="font-size:12px;color:#98a2b3;margin-bottom:10px">当前 <b>'+curSet().label+'</b>　对比 <b>'+prevSet().label+'</b>　·　仅统计两个周期都在榜的商品，共 '+list.length+' 个</div>'+
+    filt +
     '<table class="mtable multi"><thead><tr>'+
       '<th style="width:40px">#</th><th style="width:78px">变化</th><th style="width:110px">排名</th>'+
       '<th>商品</th><th style="width:88px">访客数</th><th style="width:92px">支付买家</th>'+
       '<th style="width:82px">访客变化</th><th style="width:82px">买家变化</th>'+
     '</tr></thead><tbody>'+rows+'</tbody></table>'+
-    '<div style="font-size:11.5px;color:#98a2b3;padding:10px 2px 0">点击任意一行可查看该商品的完整分析。</div>';
+    '<div style="font-size:11.5px;color:#98a2b3;padding:10px 2px 0">点击任意一行可查看该商品的完整分析。<span id="dFilterNote" style="float:right"></span></div>';
   openModal((isUp?'排名上升':'排名下降') + ' · 全部 ' + list.length + ' 条', body);
   document.querySelector('.modal').style.width = 'min(1080px,100%)';
   document.querySelectorAll('.drow').forEach(tr=>tr.onclick=()=>showProduct(tr.dataset.id, () => showRankDetail(dir)));
+  // 标签筛选
+  document.querySelectorAll('#dFilter button').forEach(btn=>btn.onclick=()=>{
+    const f = btn.dataset.f;
+    document.querySelectorAll('#dFilter button').forEach(b=>b.classList.toggle('on', b===btn));
+    let shown = 0;
+    document.querySelectorAll('.drow').forEach(tr=>{
+      const tags = (tr.dataset.tags||'').split(' ').filter(Boolean);
+      const ok = !f || tags.includes(f);
+      tr.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    const note = document.getElementById('dFilterNote');
+    if (note) note.textContent = '显示 '+shown+' / '+list.length+' 条';
+  });
 }
 
 /* 市场趋势（仅日维度有历史） */
