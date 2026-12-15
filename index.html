@@ -183,6 +183,14 @@
     color:var(--ink3);cursor:pointer;background:#fff;transition:.14s;font-family:inherit}
   .tagbtn:hover{border-color:var(--brand);color:var(--brand);border-style:solid;background:var(--brandsoft)}
   .tp{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:6px;line-height:17px;margin-right:3px;font-weight:500}
+  /* 自动判定标签：新品 / 趋势 */
+  .atag{display:inline-block;font-size:10px;padding:0 5px;border-radius:5px;line-height:16px;font-weight:600;white-space:nowrap;margin-left:3px;letter-spacing:.01em}
+  .atag.nw{background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}
+  .atag.tu{background:#fdecea;color:#c0392b;border:1px solid #f7c7c3}
+  .atag.td{background:#e8f5ec;color:#1e8e3e;border:1px solid #bfe3c9}
+  .atag.nw::before{content:'新品'}
+  .atag.tu::before{content:'↑ 涨'}
+  .atag.td::before{content:'↓ 跌'}
   .ana{font-size:11.5px;color:var(--ink2);cursor:pointer;padding:4px 10px;border-radius:7px;
     border:1px solid var(--line2);background:#fff;transition:.14s;white-space:nowrap;display:inline-block}
   .ana:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -226,6 +234,10 @@
   .modal .mh h3{margin:0;font-size:15.5px;font-weight:650;letter-spacing:-.01em}
   .modal .mh .x{border:0;background:#f4f5f8;width:30px;height:30px;border-radius:9px;font-size:14px;color:var(--ink2);cursor:pointer;transition:.14s}
   .modal .mh .x:hover{background:#e9ebf0}
+  .modal .mh .back{border:0;background:var(--bluesoft);color:#2b57c4;font-size:12px;font-weight:600;
+    padding:6px 11px;border-radius:9px;cursor:pointer;font-family:inherit;margin-right:auto;transition:.14s}
+  .modal .mh .back:hover{background:#dfeaff}
+  .modal .mh .back::before{content:'← ';font-size:13px}
   .modal .mb{padding:20px 24px 24px}
   .pcard{display:grid;grid-template-columns:132px 1fr;gap:18px;margin-bottom:18px}
   .pcard img{width:132px;height:132px;object-fit:cover;border-radius:14px;border:1px solid var(--line);background:#f2f4f7}
@@ -361,7 +373,7 @@
 <div id="preview"><img id="previewImg" alt=""><div class="cap" id="previewCap"></div></div>
 <div id="chartTip"></div>
 <div id="bootMask"><div class="bm"><div class="bspin"></div><div>正在加载看板数据…</div></div></div>
-<div class="mask" id="mask"><div class="modal"><div class="mh"><h3 id="mTitle">分析</h3><button class="x" id="mClose">✕</button></div><div class="mb" id="mBody"></div></div></div>
+<div class="mask" id="mask"><div class="modal"><div class="mh"><h3 id="mTitle">分析</h3><button class="back" id="mBack" style="display:none">返回</button><button class="x" id="mClose">✕</button></div><div class="mb" id="mBody"></div></div></div>
 <div class="tagmenu" id="tagMenu"></div>
 <div class="toast" id="toast"></div>
 
@@ -392,6 +404,9 @@ async function ensureHist(){
   DAILY = CAT.days; HIST = CAT.hist;
   dayMap = {}; DAILY.forEach(d => { const m = {}; d.rows.forEach(x => m[x.id] = x); dayMap[d.d] = m; });
   dayList = DAILY.map(d => d.d);
+  computeAuto();
+  // 历史到达后重渲染一次，让依赖历史的自动标签显示出来
+  if (S.cat === id && !document.getElementById('mask').classList.contains('on')) render();
   const want = S.cat;
   setTimeout(() => { if (S.cat === want) ensureHist().catch(() => {}); }, 1200);
 }
@@ -404,11 +419,55 @@ async function useCat(id){
   dayMap = {};
   DAILY.forEach(d => { const m = {}; d.rows.forEach(r => m[r.id] = r); dayMap[d.d] = m; });
   dayList = DAILY.map(d => d.d);
+  computeAuto();
 }
 
 const TAGS_KEY = 'birdcage_tags_v1';
 let TAGS = JSON.parse(localStorage.getItem(TAGS_KEY) || '{}');
 const PRESET = [['重点','#d93025','#fdecea'],['观察','#b45309','#fef3c7'],['竞品','#7c3aed','#f3e8ff'],['放弃','#6b7280','#f3f4f6'],['新品','#0e7490','#e0f2fe']];
+/* ===== 自动标签：新品 / 近三月趋势 ===== */
+// 新品：近六个月里，首次出现晚于窗口起点，且从首次出现起连续在榜（中间无断档）。
+// 反例（掉榜，不算新品）：中间某月缺失、前后都有 —— 首次出现=0 或 中间断档。
+let AUTO = {};  // id -> { nw:bool, tr:'u'|'d'|null }
+function computeAuto(){
+  AUTO = {};
+  const ms = (HIST && HIST.month) || [];
+  if (!ms.length) return;
+  // 收集所有出现过的商品 id
+  const ids = new Set();
+  ms.forEach(m => (m.rows||[]).forEach(r => ids.add(r.id)));
+  ids.forEach(id => {
+    const present = ms.map(m => (m.rows||[]).some(r => r.id === id));
+    const first = present.indexOf(true);
+    let nw = false;
+    if (first > 0) {
+      let continuous = true;
+      for (let i = first; i < present.length; i++) if (!present[i]) { continuous = false; break; }
+      nw = continuous;
+    }
+    // 趋势：近三个月，用首尾两次出现的排名对比（排名数字变小=上涨）
+    const last3 = ms.slice(-3);
+    const pts = [];
+    last3.forEach((m, i) => { const r = (m.rows||[]).find(x => x.id === id); if (r) pts.push({ i, r: r.r }); });
+    let tr = null;
+    if (pts.length >= 2) {
+      const a = pts[0].r, b = pts[pts.length - 1].r;
+      if (b < a) tr = 'u'; else if (b > a) tr = 'd';
+    }
+    if (nw || tr) AUTO[id] = { nw, tr };
+  });
+}
+// 渲染成 HTML 标签
+function autoTags(id){
+  const a = AUTO[id];
+  if (!a) return '';
+  let h = '';
+  if (a.nw) h += '<span class="atag nw" title="近六个月从首次出现起连续在榜 → 新品"></span>';
+  if (a.tr==='u') h += '<span class="atag tu" title="近三个月整体排名上涨"></span>';
+  if (a.tr==='d') h += '<span class="atag td" title="近三个月整体排名下降"></span>';
+  return h;
+}
+
 const S = { cat:null, dim:'day', q:'', selfOnly:false, tagFilter:null, sortKey:'r', sortDir:1, sel:new Set() };
 
 const fmt = n => { n = Math.round(n); const a = Math.abs(n);
@@ -507,7 +566,7 @@ function renderAlerts(rows){
     '<img class="athumb" src="'+esc(x.item.img)+'" onerror="this.style.visibility=\'hidden\'" alt="">'+
     '<span class="achg">'+(x.chg>0?'+':'')+x.chg+'</span>'+
     '<span class="arank">#'+x.prevRank+' → #'+x.r+'</span>'+
-    '<span class="atitle">'+esc(x.item.t)+'</span>'+
+    '<span class="atitle">'+esc(x.item.t)+autoTags(x.id)+'</span>'+
     '<span class="adelta">'+
       '<span>买家 <b class="'+(x.dpa>0?'pu':x.dpa<0?'pd':'')+'">'+sgn(x.dpa)+'</b></span>'+
       '<span>访客 <b class="'+(x.duv>0?'pu':x.duv<0?'pd':'')+'">'+sgn(x.duv)+'</b></span>'+
@@ -569,7 +628,7 @@ function renderTable(rows){
       '<div><span class="rk'+(x.r<=3?' m'+x.r:'')+'">'+x.r+'</span></div>'+
       '<div>'+chgHtml+'</div>'+
       '<div class="prod"><img loading="lazy" src="'+esc(it.img)+'" data-img="'+esc(it.img)+'" data-cap="'+esc(it.t)+'" onerror="this.style.visibility=\'hidden\'" alt="">'+
-        '<div class="txt"><a class="tt" href="'+esc(it.link)+'" target="_blank" rel="noopener" title="'+esc(it.t)+'">'+esc(it.t)+'</a>'+
+        '<div class="txt"><a class="tt" href="'+esc(it.link)+'" target="_blank" rel="noopener" title="'+esc(it.t)+'">'+esc(it.t)+'</a>'+autoTags(it.id)+
         '<div class="kw">'+esc(it.kw||'')+'</div></div></div>'+
       '<div class="cid"><span class="idpill" data-copy="'+esc(it.id)+'">'+esc(it.id)+'</span></div>'+
       '<div><a class="shopa" href="'+esc(it.sl)+'" target="_blank" rel="noopener" title="'+esc(it.s)+'">'+esc(it.s)+'</a></div>'+
@@ -760,11 +819,17 @@ function lineChart(series, opts){
 }
 
 function kbox(l,v,s){ return '<div class="kbox"><div class="l">'+l+'</div><div class="v">'+v+'</div>'+(s?'<div class="s">'+s+'</div>':'')+'</div>'; }
-function openModal(t,h){ document.querySelector('.modal').style.width='min(980px,100%)';
+let modalBack = null;   // 返回上一层弹窗的回调
+function openModal(t,h,back){ document.querySelector('.modal').style.width='min(980px,100%)';
   document.getElementById('mTitle').textContent = t;
   document.getElementById('mBody').innerHTML = h; document.getElementById('mask').classList.add('on');
-  document.body.style.overflow = 'hidden'; }
-function closeModal(){ document.getElementById('mask').classList.remove('on'); document.body.style.overflow=''; }
+  document.body.style.overflow = 'hidden';
+  modalBack = typeof back==='function' ? back : null;
+  const bb = document.getElementById('mBack');
+  if (bb) { bb.style.display = modalBack ? 'inline-block' : 'none';
+    bb.onclick = modalBack ? (() => { const f = modalBack; f && f(); }) : null; } }
+function closeModal(){ document.getElementById('mask').classList.remove('on'); document.body.style.overflow='';
+  modalBack = null; const bb = document.getElementById('mBack'); if (bb) bb.style.display='none'; }
 document.getElementById('mClose').onclick = closeModal;
 document.getElementById('mask').onclick = e => { if (e.target.id==='mask') closeModal(); };
 document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeModal(); });
@@ -781,7 +846,7 @@ function showRankDetail(dir){
       '<td>'+chg+'</td>'+
       '<td style="color:#98a2b3;white-space:nowrap">#'+x.prevRank+' → <b style="color:#101828">#'+x.r+'</b></td>'+
       '<td><div class="mini"><img src="'+esc(x.item.img)+'" onerror="this.style.visibility=\'hidden\'">'+
-        '<div style="min-width:0"><a class="mt" href="'+esc(x.item.link)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(x.item.t)+'</a>'+
+        '<div style="min-width:0"><a class="mt" href="'+esc(x.item.link)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(x.item.t)+autoTags(x.id)+'</a>'+
         '<span style="font-size:11px;color:#98a2b3">'+esc(x.item.s)+'</span></div></div></td>'+
       '<td>'+x.uv+'</td>'+
       '<td>'+x.p+'</td>'+
@@ -798,7 +863,7 @@ function showRankDetail(dir){
     '<div style="font-size:11.5px;color:#98a2b3;padding:10px 2px 0">点击任意一行可查看该商品的完整分析。</div>';
   openModal((isUp?'排名上升':'排名下降') + ' · 全部 ' + list.length + ' 条', body);
   document.querySelector('.modal').style.width = 'min(1080px,100%)';
-  document.querySelectorAll('.drow').forEach(tr=>tr.onclick=()=>showProduct(tr.dataset.id));
+  document.querySelectorAll('.drow').forEach(tr=>tr.onclick=()=>showProduct(tr.dataset.id, () => showRankDetail(dir)));
 }
 
 /* 市场趋势（仅日维度有历史） */
@@ -846,9 +911,12 @@ function pdimData(dim){
   return { labels: h.map(x => x.label), at: i => maps[i] || {}, setRows: (SETS[dim] ? SETS[dim].rows : []) };
 }
 
-async function showProduct(id){
+let productBack = null;
+async function showProduct(id, back){
   const m = document.getElementById('mask');
+  productBack = typeof back==='function' ? back : null;
   m.classList.add('on'); document.getElementById('mTitle').textContent = '加载中…';
+  const mb = document.getElementById('mBack'); if (mb) mb.style.display = productBack ? 'inline-block' : 'none';
   document.getElementById('mBody').innerHTML = '<div style="padding:60px 0;text-align:center;color:#98a2b3">正在加载历史数据…</div>';
   try { await ensureHist(); } catch (e) { document.getElementById('mBody').innerHTML = '<div style="padding:40px;color:#e5484d">' + esc(e.message) + '</div>'; return; }
   prodId = id; prodDim = S.dim || 'day'; renderProduct();
@@ -901,7 +969,7 @@ function renderProduct(){
     '<div class="cbox"><h4>支付买家数变化<span>' + dimName + '维度</span></h4>' +
       lineChart([{ name: '支付买家数（区间中值）', color: '#f26d21', pts: series.map(x => [x.L, x.r ? x.r.pn : null]) }], { labels: D.labels, h: 145, compact: D.labels.length > 10 }) + '</div>';
 
-  openModal('市场分析 · ' + it.t.slice(0, 24) + (it.t.length > 24 ? '…' : ''), body);
+  openModal('市场分析 · ' + it.t.slice(0, 24) + (it.t.length > 24 ? '…' : ''), body, productBack);
   document.querySelectorAll('[data-pdim]').forEach(b => b.onclick = () => { prodDim = b.dataset.pdim; renderProduct(); });
 }
 
