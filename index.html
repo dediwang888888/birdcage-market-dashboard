@@ -509,6 +509,7 @@ function renderTop(){
       S.sel.clear(); multiExp.clear(); S.q=''; S.selfOnly=false; S.tagFilter=null;
       document.getElementById('kpis').style.opacity = '';
       render();
+      ensureHist().catch(() => {});
     });
   };
 
@@ -1193,7 +1194,7 @@ function renderAll(){
     '<b>口径说明</b>　卡片数值为当日单日口径；访客/买家为区间中值加总估算，仅用于横向对比；点击卡片可进入该类目明细。<br>'+
     '<b>更新节奏</b>　市场数据 T+1，今天（2026-12-10）尚未生成，最新可用为 2026-12-09。';
   el.querySelectorAll('[data-go]').forEach(c => c.onclick = () => {
-    useCat(c.dataset.go).then(() => { S.sel.clear(); multiExp.clear(); render(); });
+    useCat(c.dataset.go).then(() => { S.sel.clear(); multiExp.clear(); render(); ensureHist().catch(() => {}); });
   });
 }
 
